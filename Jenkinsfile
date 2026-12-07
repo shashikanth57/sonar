@@ -36,8 +36,13 @@ pipeline {
         stage('Build Docker Image') {
             steps {
                 withEnv(["PATH+DOCKER=${DOCKER_PATH}"]) {
-                    bat 'docker build -t %DOCKER_IMAGE%:%BUILD_NUMBER% .'
-                    bat 'docker tag %DOCKER_IMAGE%:%BUILD_NUMBER% %DOCKER_IMAGE%:latest'
+                    bat '''
+                        docker build -t %DOCKER_IMAGE%:%BUILD_NUMBER% .
+                        if errorlevel 1 exit /b 1
+
+                        docker tag %DOCKER_IMAGE%:%BUILD_NUMBER% %DOCKER_IMAGE%:latest
+                        if errorlevel 1 exit /b 1
+                    '''
                 }
             }
         }
