@@ -1,17 +1,28 @@
+
 pipeline {
     agent any
 
     environment {
         DOCKER_IMAGE = 'shashikanth5/jenkins-java-app'
         DOCKER_CREDENTIALS = 'dockerhub-credentials'
+        PATH = "C:\\Users\\Student-A\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin;${env.PATH}"
     }
 
     stages {
-        
+
         stage('Checkout') {
             steps {
                 git branch: 'main',
                     url: 'https://github.com/shashikanth57/sonar.git'
+            }
+        }
+
+        stage('Check Docker') {
+            steps {
+                bat 'whoami'
+                bat 'where docker'
+                bat 'docker --version'
+                bat 'docker info'
             }
         }
 
