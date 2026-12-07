@@ -18,6 +18,15 @@ pipeline {
             }
         }
 
+        stage('Check Docker') {
+            steps {
+                withEnv(["PATH+DOCKER=${DOCKER_PATH}"]) {
+                    bat 'docker --version'
+                    bat 'docker info'
+                }
+            }
+        }
+
         stage('Build Application') {
             steps {
                 bat 'mvn clean package'
@@ -27,8 +36,8 @@ pipeline {
         stage('Build Docker Image') {
             steps {
                 withEnv(["PATH+DOCKER=${DOCKER_PATH}"]) {
-                    bat 'docker --version'
                     bat 'docker build -t %DOCKER_IMAGE%:%BUILD_NUMBER% .'
+                    bat 'docker tag %DOCKER_IMAGE%:%BUILD_NUMBER% %DOCKER_IMAGE%:latest'
                 }
             }
         }
@@ -45,21 +54,30 @@ pipeline {
                     ]) {
                         bat '''
                             @echo off
+
                             echo Logging into Docker Hub...
 
-                            docker login -u "%DOCKER_USER%" -p "%DOCKER_PASS%"
+                            echo %DOCKER_PASS% | docker login -u "%DOCKER_USER%" --password-stdin
 
                             if errorlevel 1 exit /b 1
+
+                            echo Pushing versioned Docker image...
 
                             docker push %DOCKER_IMAGE%:%BUILD_NUMBER%
 
                             if errorlevel 1 exit /b 1
 
+                            echo Pushing latest Docker image...
+
                             docker push %DOCKER_IMAGE%:latest
 
                             if errorlevel 1 exit /b 1
 
+                            echo Logging out from Docker Hub...
+
                             docker logout
+
+                            echo Docker images pushed successfully!
                         '''
                     }
                 }
@@ -69,11 +87,15 @@ pipeline {
 
     post {
         success {
-            echo 'Docker image successfully pushed to Docker Hub!'
+            echo 'SUCCESS: Docker image successfully built and pushed to Docker Hub!'
         }
 
         failure {
-            echo 'Pipeline execution failed!'
+            echo 'FAILURE: Jenkins pipeline execution failed!'
+        }
+
+        always {
+            echo 'Jenkins pipeline execution completed.'
         }
     }
 }
