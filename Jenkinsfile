@@ -1,40 +1,49 @@
 pipeline {
     agent any
 
-    tools {
-        jdk 'JDK 25'
-        maven 'Maven-3.10'
+    environment {
+        DOCKER_IMAGE = 'shashikanth5/jenkins-java-app'
+        DOCKER_CREDENTIALS = 'dockerhub-credentials'
     }
 
     stages {
-        stage('SCM Synchronization') {
+        
+        stage('Checkout') {
             steps {
-                echo 'Fetching source code from GitHub'
-                checkout scm
+                git branch: 'main',
+                    url: 'https://github.com/shashikanth57/sonar.git'
             }
         }
-        stage('Static Verification') {
+
+        stage('Build Application') {
             steps {
-                echo 'Validating Maven project'
-                bat 'mvn validate'
-            }
-        }
-        stage('Compilation & Automated Testing') {
-            steps {
-                echo 'Compiling and executing JUnit tests'
                 bat 'mvn clean package'
             }
-            post {
-                always {
-                    junit '**/target/surefire-reports/*.xml'
+        }
+
+        stage('Build Docker Image') {
+            steps {
+                script {
+                    docker.build("${DOCKER_IMAGE}:${BUILD_NUMBER}")
                 }
             }
         }
-        stage('SonarQube Analysis') {
+
+        stage('Push Docker Image') {
             steps {
-                echo 'Starting SonarQube analysis'
-                withSonarQubeEnv('SonarQube-Local') {
-                    bat 'mvn sonar:sonar'
+                script {
+                    docker.withRegistry(
+                        'https://index.docker.io/v1/',
+                        DOCKER_CREDENTIALS
+                    ) {
+                        docker.image(
+                            "${DOCKER_IMAGE}:${BUILD_NUMBER}"
+                        ).push()
+
+                        docker.image(
+                            "${DOCKER_IMAGE}:${BUILD_NUMBER}"
+                        ).push('latest')
+                    }
                 }
             }
         }
@@ -42,10 +51,11 @@ pipeline {
 
     post {
         success {
-            echo 'Build and SonarQube analysis completed!'
+            echo 'Docker image successfully pushed to Docker Hub!'
         }
+
         failure {
-            echo 'Pipeline failed. Check Console Output.'
+            echo 'Pipeline execution failed!'
         }
     }
 }
