@@ -5,7 +5,8 @@ pipeline {
     environment {
         DOCKER_IMAGE = 'shashikanth5/jenkins-java-app'
         DOCKER_CREDENTIALS = 'dockerhub-credentials'
-        PATH = "C:\\Users\\Student-A\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin;${env.PATH}"
+
+        DOCKER_PATH = 'C:\\Users\\Student-A\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin'
     }
 
     stages {
@@ -17,15 +18,6 @@ pipeline {
             }
         }
 
-        stage('Check Docker') {
-            steps {
-                bat 'whoami'
-                bat 'where docker'
-                bat 'docker --version'
-                bat 'docker info'
-            }
-        }
-
         stage('Build Application') {
             steps {
                 bat 'mvn clean package'
@@ -34,26 +26,41 @@ pipeline {
 
         stage('Build Docker Image') {
             steps {
-                script {
-                    docker.build("${DOCKER_IMAGE}:${BUILD_NUMBER}")
+                withEnv(["PATH+DOCKER=${DOCKER_PATH}"]) {
+                    bat 'docker --version'
+                    bat 'docker build -t %DOCKER_IMAGE%:%BUILD_NUMBER% .'
                 }
             }
         }
 
         stage('Push Docker Image') {
             steps {
-                script {
-                    docker.withRegistry(
-                        'https://index.docker.io/v1/',
-                        DOCKER_CREDENTIALS
-                    ) {
-                        docker.image(
-                            "${DOCKER_IMAGE}:${BUILD_NUMBER}"
-                        ).push()
+                withEnv(["PATH+DOCKER=${DOCKER_PATH}"]) {
+                    withCredentials([
+                        usernamePassword(
+                            credentialsId: "${DOCKER_CREDENTIALS}",
+                            usernameVariable: 'DOCKER_USER',
+                            passwordVariable: 'DOCKER_PASS'
+                        )
+                    ]) {
+                        bat '''
+                            @echo off
+                            echo Logging into Docker Hub...
 
-                        docker.image(
-                            "${DOCKER_IMAGE}:${BUILD_NUMBER}"
-                        ).push('latest')
+                            docker login -u "%DOCKER_USER%" -p "%DOCKER_PASS%"
+
+                            if errorlevel 1 exit /b 1
+
+                            docker push %DOCKER_IMAGE%:%BUILD_NUMBER%
+
+                            if errorlevel 1 exit /b 1
+
+                            docker push %DOCKER_IMAGE%:latest
+
+                            if errorlevel 1 exit /b 1
+
+                            docker logout
+                        '''
                     }
                 }
             }
